@@ -188,25 +188,6 @@ function ReportBody({ r, loading }: { r: Report; loading: boolean }) {
     <div className={`report ${loading ? 'is-loading' : ''}`}>
       <p className="finding">{finding}</p>
 
-      <dl className="kpi-strip">
-        <div className="kpi-lead">
-          <dt>Takings</dt>
-          <dd>{inr(t.net)}</dd>
-        </div>
-        <div>
-          <dt>{t.usageLogged ? 'Ingredients used' : 'Spent on purchases'}</dt>
-          <dd>{inr(t.usageLogged ? t.usedCost : t.spend)}</dd>
-          {t.costPerTiramisu !== null && <dd className="kpi-sub">{inr(Math.round(t.costPerTiramisu * 100) / 100)} per tiramisu made</dd>}
-        </div>
-        <div>
-          <dt>{t.usageLogged ? 'Profit after ingredients' : 'Profit after purchases'}</dt>
-          <dd className={t.profit < 0 ? 'is-bad' : t.profit > 0 ? 'is-good' : ''}>{t.profit < 0 ? `−${inr(-t.profit)}` : inr(t.profit)}</dd>
-        </div>
-        <div>
-          <dt>Sold per hour</dt>
-          <dd>{t.unitsPerHour === null ? <span className="dash">–</span> : t.unitsPerHour.toFixed(1)}</dd>
-        </div>
-      </dl>
 
       <div className="report-grid">
         {multiDay && (
