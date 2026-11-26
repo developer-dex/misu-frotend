@@ -147,6 +147,16 @@ function TillNow() {
               </div>
             </>
           )}
+          {a.discount !== undefined && (
+            <div className="till-now-part">
+              <dt>
+                Discounts given
+                {/* Sold is already after discounts, so this is shown, not taken off again */}
+                <span className="meta"> · {a.discountOrders ? `on ${plural(a.discountOrders, 'order')}, ` : ''}already off Sold</span>
+              </dt>
+              <dd>{inr(a.discount)}</dd>
+            </div>
+          )}
           <div>
             <dt>Spent on purchases</dt>
             <dd>−{inr(a.spent)}</dd>

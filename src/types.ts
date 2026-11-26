@@ -141,6 +141,9 @@ export interface AllTime {
   sold: number;
   cash?: number;
   online?: number;
+  /** All discounts given so far; an older server does not send it */
+  discount?: number;
+  discountOrders?: number;
   spent: number;
   profit: number;
   units: number;
