@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
-import { api } from '../api';
+import { api, downloadBackup } from '../api';
 import { useToast } from '../components/Toast';
 import { Empty, LoadError, MoneyInput, Panel, Spinner, toAmount } from '../components/ui';
 import { inr } from '../lib/format';
@@ -19,6 +19,7 @@ export function SettingsPage({ username, onLogout }: { username: string; onLogou
       <div className="settings-grid">
         <FlavoursPanel />
         <ItemsPanel />
+        <BackupPanel />
         <Panel title="Account" id="account">
           <div className="account-row">
             <div className="settings-name">
@@ -32,6 +33,44 @@ export function SettingsPage({ username, onLogout }: { username: string; onLogou
         </Panel>
       </div>
     </div>
+  );
+}
+
+/** "1.4 MB", "320 KB" */
+function fileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** Everything in the database as one file, to keep before old data is cleared out. */
+function BackupPanel() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const { filename, bytes } = await downloadBackup();
+      toast(`Saved ${filename} (${fileSize(bytes)})`);
+    } catch (err) {
+      toast((err as Error).message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title="Backup" id="backup">
+      <div className="account-row">
+        <div className="settings-name">
+          <strong>Download all data</strong>
+          <span className="meta">Every sale, session, purchase, stock entry, flavour and item, in one JSON file to keep on your computer. Take one before clearing old data.</span>
+        </div>
+        <button type="button" className="btn btn-quiet" onClick={download} disabled={busy}>
+          {busy ? 'Preparing…' : 'Download backup'}
+        </button>
+      </div>
+    </Panel>
   );
 }
 

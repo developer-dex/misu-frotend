@@ -135,6 +135,48 @@ async function request<T>(method: string, path: string, body?: unknown, options:
   }
 }
 
+/**
+ * Downloads the whole database as one JSON file and hands it to the browser to save.
+ * A file, not JSON to read, so it skips request(); it still tries the second route when the first fails.
+ */
+export async function downloadBackup(): Promise<{ filename: string; bytes: number }> {
+  const token = getToken();
+  let lastError = 'No connection. Check your internet and try again.';
+  for (const base of ROUTES) {
+    let res: Response;
+    try {
+      res = await fetch(`${base}/api/backup`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+    } catch {
+      continue;
+    }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      if (res.status >= 500 && base !== ROUTES[ROUTES.length - 1]) continue;
+      throw new ApiError(res.status, (data as { error?: string }).error ?? `Backup failed (${res.status})`);
+    }
+    let blob: Blob;
+    try {
+      blob = await res.blob();
+    } catch {
+      // The connection dropped part way: a cut-off file must not be saved as if it were whole
+      lastError = 'The download stopped part way. Try again.';
+      continue;
+    }
+    const filename = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'misu-backup.json';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return { filename, bytes: blob.size };
+  }
+  throw new ApiError(0, lastError);
+}
+
 const qs = (params: Record<string, string>) => `?${new URLSearchParams(params).toString()}`;
 
 export const api = {
