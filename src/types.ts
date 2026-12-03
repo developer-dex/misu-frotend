@@ -137,6 +137,8 @@ export interface ReportDay extends Takings {
 
 /** All sales and all purchases since the first one recorded. */
 export interface AllTime {
+  /** The month these figures are for ("2026-11"); null = everything so far */
+  month?: string | null;
   since: string | null;
   sold: number;
   cash?: number;

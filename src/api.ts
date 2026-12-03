@@ -177,7 +177,11 @@ export async function downloadBackup(): Promise<{ filename: string; bytes: numbe
   throw new ApiError(0, lastError);
 }
 
-const qs = (params: Record<string, string>) => `?${new URLSearchParams(params).toString()}`;
+const qs = (params: Record<string, string>) => {
+  // An empty value is left out
+  const kept = Object.entries(params).filter(([, v]) => v !== '');
+  return kept.length ? `?${new URLSearchParams(kept).toString()}` : '';
+};
 
 export const api = {
   login: (username: string, password: string) =>
@@ -239,5 +243,6 @@ export const api = {
   stock: () => request<StockItem[]>('GET', '/stock'),
 
   report: (from: string, to: string) => request<Report>('GET', `/reports${qs({ from, to })}`),
-  allTime: () => request<AllTime>('GET', '/reports/all-time'),
+  /** Everything so far, or one month ("2026-11") */
+  allTime: (month = '') => request<AllTime>('GET', `/reports/all-time${qs({ month })}`),
 };

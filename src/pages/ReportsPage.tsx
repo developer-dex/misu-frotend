@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { BarList, DailyBars, RunningTotals } from '../components/charts';
 import { Empty, LoadError, Panel, Spinner } from '../components/ui';
-import { addDays, dayMonth, duration, inr, monthRange, num, plural, shiftMonth, shortDay, todayLocal } from '../lib/format';
+import { addDays, dayMonth, duration, inr, monthName, monthRange, num, plural, shiftMonth, shortDay, todayLocal } from '../lib/format';
 import { useLoad } from '../lib/useLoad';
 import type { PaymentFlow, Report } from '../types';
 
@@ -108,17 +108,55 @@ function sinceLabel(day: string): string {
   return day.slice(0, 4) === todayLocal().slice(0, 4) ? dayMonth(day) : `${dayMonth(day)} ${day.slice(0, 4)}`;
 }
 
-/** The whole business so far, whatever dates are picked below: money in, money out, and what is left. */
+/** Every month from the first one with a sale or purchase up to this one, newest first, grouped by year. */
+function monthsSince(first: string | null): { year: string; months: string[] }[] {
+  const now = todayLocal().slice(0, 7);
+  const start = first ? first.slice(0, 7) : now;
+  const groups: { year: string; months: string[] }[] = [];
+  for (let m = now; m >= start; m = shiftMonth(m, -1)) {
+    const year = m.slice(0, 4);
+    if (groups.at(-1)?.year !== year) groups.push({ year, months: [] });
+    groups.at(-1)!.months.push(m);
+  }
+  return groups;
+}
+
+/**
+ * The whole business so far, whatever dates are picked below: money in, money out, and what is left.
+ * A month can be picked instead, for the same summary of just that month.
+ */
 function TillNow() {
-  const all = useLoad(() => api.allTime(), [], 'all-time');
+  // '' = till now
+  const [month, setMonth] = useState('');
+  const all = useLoad(() => api.allTime(month), [month], month ? `all-time:${month}` : 'all-time');
   const a = all.data;
+  // When the business started, from the till-now figures; it sets which months can be picked
+  const [start, setStart] = useState<string | null>(null);
+  if (a && !a.month && a.since !== start) setStart(a.since);
+
+  const picker = (
+    <select className="input till-now-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Show figures for">
+      <option value="">Till now{start ? ` (since ${sinceLabel(start)})` : ''}</option>
+      {monthsSince(start).map((g) => (
+        <optgroup key={g.year} label={g.year}>
+          {g.months.map((m) => (
+            <option key={m} value={m}>
+              {monthName(m)}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
 
   return (
-    <Panel title="Till now" id="till-now" className="till-now" aside={a?.since ? <span className="meta">since {sinceLabel(a.since)}</span> : null}>
+    <Panel title={month ? monthName(month) : 'Till now'} id="till-now" className="till-now" aside={picker}>
       {all.error && !a ? (
         <LoadError message={all.error} onRetry={all.reload} />
       ) : !a ? (
         <Spinner />
+      ) : month && a.orderCount === 0 && a.spent === 0 ? (
+        <Empty>No sales or purchases in {monthName(month)}.</Empty>
       ) : (
         <dl className={`till-now-sum ${all.loading ? 'is-loading' : ''}`}>
           <div>
