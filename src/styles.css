@@ -3064,3 +3064,78 @@ button.page-refresh {
   padding: 0 10px;
   font-size: 16px; /* 16px stops iOS zooming on focus */
 }
+
+/* ---------- Branches ---------- */
+.branch-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  color: var(--ink-2);
+}
+
+.branch-pick-name {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.branch-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(42 22 12 / 0.12);
+}
+
+.branch-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+}
+
+.branch-menu button:hover,
+.branch-menu button[aria-checked='true'] {
+  background: var(--surface-2);
+}
+
+.branch-menu button[aria-checked='true'] {
+  font-weight: 600;
+}
+
+.settings-list li.branch-row {
+  flex-wrap: wrap;
+}
+
+.branch-prices {
+  flex-basis: 100%;
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line-row);
+  list-style: none;
+}
+
+.settings-list .branch-prices li {
+  min-height: 0;
+  padding: 4px 0 4px 12px;
+  border-bottom: 0;
+}

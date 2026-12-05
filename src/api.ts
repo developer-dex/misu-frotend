@@ -1,4 +1,4 @@
-import type { AllTime, DayEntry, DayEntryInput, DayView, Ingredient, Order, Payment, Product, Purchase, Report, SessionLog, StallSession, StockItem, UsageEntry } from './types';
+import type { AllTime, Branch, DayEntry, DayEntryInput, DayView, Ingredient, Order, Payment, Product, Purchase, Report, SessionLog, StallSession, StockItem, UsageEntry } from './types';
 import { clearLoadCache } from './lib/useLoad';
 
 const TOKEN_KEY = 'misu.token';
@@ -178,17 +178,27 @@ export async function downloadBackup(): Promise<{ filename: string; bytes: numbe
 }
 
 const qs = (params: Record<string, string>) => {
-  // An empty value is left out
+  // An empty value is left out: no branch means the server's first branch (or every branch, for reports)
   const kept = Object.entries(params).filter(([, v]) => v !== '');
   return kept.length ? `?${new URLSearchParams(kept).toString()}` : '';
 };
+/** ?branch=<id>, or nothing */
+const at = (branch: string) => qs({ branch });
 
 export const api = {
   login: (username: string, password: string) =>
     request<{ token: string; user: { username: string } }>('POST', '/auth/login', { username, password }),
   me: () => request<{ user: { username: string } }>('GET', '/auth/me'),
 
-  products: () => request<Product[]>('GET', '/products'),
+  /** With a branch, each price is that branch's price */
+  products: (branch = '') => request<Product[]>('GET', `/products${at(branch)}`),
+
+  branches: () => request<Branch[]>('GET', '/branches'),
+  addBranch: (name: string) => request<Branch>('POST', '/branches', { name }),
+  updateBranch: (id: string, body: Partial<Pick<Branch, 'name' | 'active'>>) => request<Branch>('PATCH', `/branches/${id}`, body),
+  /** null goes back to the menu price */
+  setBranchPrice: (id: string, productId: string, price: number | null) =>
+    request<Branch>('PUT', `/branches/${id}/prices`, { productId, price }),
   addProduct: (body: { name: string; price: number }) => request<Product>('POST', '/products', body),
   updateProduct: (id: string, body: Partial<Pick<Product, 'name' | 'price' | 'active'>>) =>
     request<Product>('PATCH', `/products/${id}`, body),
@@ -199,19 +209,20 @@ export const api = {
     request<Ingredient>('PATCH', `/ingredients/${id}`, body),
   deleteIngredient: (id: string) => request<void>('DELETE', `/ingredients/${id}`),
 
-  currentDay: (date: string) => request<DayView>('GET', `/days/current${qs({ date })}`),
-  day: (day: string) => request<DayView>('GET', `/days/${day}`),
-  startSession: (day: string) => request<DayView>('POST', `/days/${day}/session/start`),
-  stopSession: (day: string) => request<DayView>('POST', `/days/${day}/session/stop`),
-  setDayOff: (day: string, off: boolean) => request<DayView>('PUT', `/days/${day}/off`, { off }),
-  setPrepared: (day: string, items: { productId: string; qty: number }[]) =>
-    request<DayView>('PUT', `/days/${day}/prepared`, { items }),
-  dayEntry: (day: string) => request<DayEntry>('GET', `/days/${day}/entry`),
-  saveDayEntry: (day: string, body: DayEntryInput) => request<DayEntry>('PUT', `/days/${day}/entry`, body),
-  clearDayEntry: (day: string) => request<DayEntry>('DELETE', `/days/${day}/entry`),
+  currentDay: (date: string, branch: string) => request<DayView>('GET', `/days/current${qs({ date, branch })}`),
+  day: (day: string, branch: string) => request<DayView>('GET', `/days/${day}${at(branch)}`),
+  startSession: (day: string, branch: string) => request<DayView>('POST', `/days/${day}/session/start${at(branch)}`),
+  stopSession: (day: string, branch: string) => request<DayView>('POST', `/days/${day}/session/stop${at(branch)}`),
+  setDayOff: (day: string, branch: string, off: boolean) => request<DayView>('PUT', `/days/${day}/off${at(branch)}`, { off }),
+  setPrepared: (day: string, branch: string, items: { productId: string; qty: number }[]) =>
+    request<DayView>('PUT', `/days/${day}/prepared${at(branch)}`, { items }),
+  dayEntry: (day: string, branch: string) => request<DayEntry>('GET', `/days/${day}/entry${at(branch)}`),
+  saveDayEntry: (day: string, branch: string, body: DayEntryInput) => request<DayEntry>('PUT', `/days/${day}/entry${at(branch)}`, body),
+  clearDayEntry: (day: string, branch: string) => request<DayEntry>('DELETE', `/days/${day}/entry${at(branch)}`),
 
   addOrder: (body: {
     day: string;
+    branch?: string;
     items: { productId: string; qty: number }[];
     discount: number;
     payment: Payment | 'hold';
@@ -229,7 +240,7 @@ export const api = {
     request<Purchase>('PATCH', `/purchases/${id}`, body),
   deletePurchase: (id: string) => request<void>('DELETE', `/purchases/${id}`),
 
-  sessions: (from: string, to: string) => request<SessionLog>('GET', `/sessions${qs({ from, to })}`),
+  sessions: (from: string, to: string, branch = '') => request<SessionLog>('GET', `/sessions${qs({ from, to, branch })}`),
   session: (id: string) => request<{ session: StallSession; orders: Order[] }>('GET', `/sessions/${id}`),
   deleteSession: (id: string) => request<void>('DELETE', `/sessions/${id}`),
 
@@ -242,7 +253,8 @@ export const api = {
   deleteUsage: (id: string) => request<void>('DELETE', `/usage/${id}`),
   stock: () => request<StockItem[]>('GET', '/stock'),
 
-  report: (from: string, to: string) => request<Report>('GET', `/reports${qs({ from, to })}`),
+  /** Without a branch: every branch together */
+  report: (from: string, to: string, branch = '') => request<Report>('GET', `/reports${qs({ from, to, branch })}`),
   /** Everything so far, or one month ("2026-11") */
   allTime: (month = '') => request<AllTime>('GET', `/reports/all-time${qs({ month })}`),
 };

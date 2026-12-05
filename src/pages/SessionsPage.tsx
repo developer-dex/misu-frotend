@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '../api';
+import { BranchSwitch } from '../components/BranchSwitch';
 import { useToast } from '../components/Toast';
 import { Empty, LoadError, Panel, Sheet, Spinner } from '../components/ui';
 import { clockTime, duration, inr, longDay, monthName, monthRange, num, payLabel, plural, shiftMonth, shortDay, todayLocal } from '../lib/format';
+import { useBranch } from '../lib/branch';
 import { useLoad } from '../lib/useLoad';
 import type { Order, SessionLog, StallSession } from '../types';
 
@@ -36,7 +38,9 @@ export function SessionsPage() {
   const [month, setMonth] = useState(thisMonth);
   const [openId, setOpenId] = useState<string | null>(null);
   const range = monthRange(month);
-  const log = useLoad(() => api.sessions(range.from, range.to), [month], `sessions:${month}`);
+  // Each branch keeps its own clock, so the log is for the branch this device works at
+  const { currentId: branch } = useBranch();
+  const log = useLoad(() => api.sessions(range.from, range.to, branch), [month, branch], `sessions:${month}:${branch}`);
   const data = log.data;
   const now = useNow(Boolean(data?.sessions.some((s) => s.running)));
 
@@ -65,6 +69,8 @@ export function SessionsPage() {
           </button>
         </div>
       </div>
+
+      <BranchSwitch />
 
       {log.error && !data ? (
         <LoadError message={log.error} onRetry={log.reload} />

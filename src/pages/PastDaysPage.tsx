@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarDays } from 'lucide-react';
 import { api } from '../api';
+import { BranchSwitch } from '../components/BranchSwitch';
 import { SellTabs } from '../components/SellTabs';
 import { useToast } from '../components/Toast';
 import { Empty, LoadError, MoneyInput, Panel, Sheet, Spinner, Stepper, toAmount } from '../components/ui';
 import { addDays, duration, inr, longDay, plural, shortDay, todayLocal } from '../lib/format';
+import { useBranch } from '../lib/branch';
 import { useLoad } from '../lib/useLoad';
 import type { DayEntry, EntryLine, Payment, ReportDay } from '../types';
 
@@ -45,7 +47,9 @@ export function PastDaysPage() {
   const openDay = params.get('day');
 
   const from = addDays(yesterday, -(PAGE_DAYS * pages - 1));
-  const report = useLoad(() => api.report(from, yesterday), [from, yesterday], `report:${from}:${yesterday}`);
+  // The days at the branch this device works at
+  const { currentId: branch, current, active } = useBranch();
+  const report = useLoad(() => api.report(from, yesterday, branch), [from, yesterday, branch], `report:${from}:${yesterday}:${branch}`);
   const days = [...(report.data?.days ?? [])].reverse();
 
   const open = (day: string) => setParams({ day });
@@ -66,6 +70,8 @@ export function PastDaysPage() {
       </div>
 
       <SellTabs />
+
+      <BranchSwitch />
 
       <Panel title="Choose a day" id="past-days" aside={<span className="meta">Newest first</span>}>
         {report.error && !report.data ? (
@@ -88,7 +94,7 @@ export function PastDaysPage() {
         )}
       </Panel>
 
-      <Sheet open={openDay !== null} onClose={close} title={openDay ? longDay(openDay) : 'Day'}>
+      <Sheet open={openDay !== null} onClose={close} title={openDay ? `${longDay(openDay)}${active.length > 1 && current ? ` · ${current.name}` : ''}` : 'Day'}>
         {openDay && (
           <DayEntrySheet
             key={openDay}
@@ -133,7 +139,8 @@ function PastDayRow({ day: d, onOpen }: { day: ReportDay; onOpen: () => void }) 
 
 function DayEntrySheet({ day, onDone, onChanged }: { day: string; onDone: () => void; onChanged: () => void }) {
   // No remembered copy: the form below starts from what it is first given, so that must be the latest
-  const entry = useLoad(() => api.dayEntry(day), [day]);
+  const { currentId: branch } = useBranch();
+  const entry = useLoad(() => api.dayEntry(day, branch), [day, branch]);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -143,7 +150,7 @@ function DayEntrySheet({ day, onDone, onChanged }: { day: string; onDone: () => 
   const setOff = async (off: boolean) => {
     setBusy(true);
     try {
-      await api.setDayOff(day, off);
+      await api.setDayOff(day, branch, off);
       toast(off ? `${shortDay(day)} marked as a day off` : `${shortDay(day)} is no longer a day off`);
       if (off) return onDone();
       onChanged();
@@ -293,7 +300,7 @@ function DayEntryForm({ entry, onDone }: { entry: DayEntry; onDone: () => void }
     setBusy(true);
     setError('');
     try {
-      await api.saveDayEntry(entry.day, {
+      await api.saveDayEntry(entry.day, entry.branchId, {
         opened: opened ? instant(entry.day, opened) : null,
         closed: closed ? instant(overnight ? addDays(entry.day, 1) : entry.day, closed) : null,
         cash: { items: cash.lines, discount: cash.discount },
@@ -312,7 +319,7 @@ function DayEntryForm({ entry, onDone }: { entry: DayEntry; onDone: () => void }
   const remove = async () => {
     setBusy(true);
     try {
-      await api.clearDayEntry(entry.day);
+      await api.clearDayEntry(entry.day, entry.branchId);
       toast(`Removed the day total for ${shortDay(entry.day)}`);
       onDone();
     } catch (err) {

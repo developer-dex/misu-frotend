@@ -1,6 +1,8 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { BarChart3, LogOut, Settings, ShoppingBasket, Store, Timer } from 'lucide-react';
+import { BranchProvider, useBranch } from '../lib/branch';
 import { longDay, todayLocal } from '../lib/format';
+import { Spinner } from './ui';
 
 const NAV = [
   { to: '/', label: 'Sell', icon: Store, end: true, also: ['/past'] },
@@ -31,7 +33,28 @@ function isCurrent(n: NavEntry, pathname: string): boolean {
   return pathname.startsWith(n.to) || also;
 }
 
-export function Layout({ username, onLogout }: { username: string; onLogout: () => void }) {
+/** Screens wait for the branch list (one quick request, remembered after), so nothing loads for the wrong branch. */
+function BranchGate({ children }: { children: React.ReactNode }) {
+  const { ready } = useBranch();
+  if (!ready) {
+    return (
+      <div className="page-loading">
+        <Spinner />
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
+export function Layout(props: { username: string; onLogout: () => void }) {
+  return (
+    <BranchProvider>
+      <Shell {...props} />
+    </BranchProvider>
+  );
+}
+
+function Shell({ username, onLogout }: { username: string; onLogout: () => void }) {
   const { pathname } = useLocation();
   const current = NAV.find((n) => isCurrent(n, pathname));
 
@@ -67,7 +90,9 @@ export function Layout({ username, onLogout }: { username: string; onLogout: () 
       </header>
 
       <main className="canvas">
-        <Outlet />
+        <BranchGate>
+          <Outlet />
+        </BranchGate>
       </main>
 
       <nav className="tabbar" aria-label="Main">

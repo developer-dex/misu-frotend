@@ -4,8 +4,9 @@ import { api, downloadBackup } from '../api';
 import { useToast } from '../components/Toast';
 import { Empty, LoadError, MoneyInput, Panel, Spinner, toAmount } from '../components/ui';
 import { inr } from '../lib/format';
+import { useBranch } from '../lib/branch';
 import { useLoad } from '../lib/useLoad';
-import type { Ingredient, Product } from '../types';
+import type { Branch, Ingredient, Product } from '../types';
 
 export function SettingsPage({ username, onLogout }: { username: string; onLogout: () => void }) {
   return (
@@ -13,11 +14,12 @@ export function SettingsPage({ username, onLogout }: { username: string; onLogou
       <div className="title-row">
         <div>
           <h1>Settings</h1>
-          <p className="subtitle">Flavours, prices and the purchase list</p>
+          <p className="subtitle">Flavours, prices, branches and the purchase list</p>
         </div>
       </div>
       <div className="settings-grid">
         <FlavoursPanel />
+        <BranchesPanel />
         <ItemsPanel />
         <BackupPanel />
         <Panel title="Account" id="account">
@@ -201,6 +203,185 @@ function FlavourRow({ product, onChange }: { product: Product; onChange: () => v
             {product.active ? 'Hide' : 'Show'}
           </button>
         )}
+      </form>
+    </li>
+  );
+}
+
+/** Where MISU sells. Every branch sells every flavour, at the menu price unless it has its own. */
+function BranchesPanel() {
+  const { branches, reload } = useBranch();
+  const products = useLoad(() => api.products(), [], 'products');
+  const toast = useToast();
+  const [name, setName] = useState('');
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return toast('Enter a name for the branch', { tone: 'error' });
+    try {
+      const b = await api.addBranch(name.trim());
+      setName('');
+      toast(`Added ${b.name}. Pick it at the top of Sell to sell there.`);
+      await reload();
+    } catch (err) {
+      toast((err as Error).message, { tone: 'error' });
+    }
+  };
+
+  return (
+    <Panel title="Branches" id="branches">
+      <ul className="settings-list">
+        {branches.map((b) => (
+          <BranchRow key={b.id} branch={b} products={(products.data ?? []).filter((p) => p.active)} onChange={reload} />
+        ))}
+      </ul>
+      <p className="meta settings-note">
+        Every branch sells the same flavours, at the price above unless you give a branch its own under Prices. With more than one branch, Sell asks which one you are at.
+      </p>
+      <form className="inline-form" onSubmit={add}>
+        <input className="input" placeholder="New branch, e.g. Satellite" value={name} onChange={(e) => setName(e.target.value)} aria-label="New branch name" maxLength={40} />
+        <button type="submit" className="btn btn-quiet">
+          Add
+        </button>
+      </form>
+    </Panel>
+  );
+}
+
+function BranchRow({ branch, products, onChange }: { branch: Branch; products: Product[]; onChange: () => Promise<void> }) {
+  const toast = useToast();
+  // null while not renaming
+  const [name, setName] = useState<string | null>(null);
+  const [showPrices, setShowPrices] = useState(false);
+  const own = Object.keys(branch.prices).filter((id) => products.some((p) => p.id === id)).length;
+
+  const save = async (body: Partial<Pick<Branch, 'name' | 'active'>>, message: string) => {
+    try {
+      await api.updateBranch(branch.id, body);
+      toast(message);
+      await onChange();
+      return true;
+    } catch (err) {
+      toast((err as Error).message, { tone: 'error' });
+      return false;
+    }
+  };
+
+  const rename = async (e: FormEvent) => {
+    e.preventDefault();
+    const next = (name ?? '').trim();
+    if (!next) return toast('Enter a name', { tone: 'error' });
+    if (next === branch.name) return setName(null);
+    if (await save({ name: next }, `${branch.name} is now called ${next}`)) setName(null);
+  };
+
+  if (name !== null) {
+    return (
+      <li>
+        <form className="rename-form" onSubmit={rename}>
+          <input
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setName(null)}
+            aria-label={`New name for ${branch.name}`}
+            maxLength={40}
+            autoFocus
+          />
+          <button type="submit" className="btn btn-primary">
+            Save
+          </button>
+          <button type="button" className="btn btn-quiet" onClick={() => setName(null)}>
+            Cancel
+          </button>
+        </form>
+      </li>
+    );
+  }
+
+  return (
+    <li className={branch.active ? 'branch-row' : 'branch-row is-off'}>
+      <div className="settings-name">
+        <span className="settings-title">
+          <strong>{branch.name}</strong>
+          <button type="button" className="icon-btn" onClick={() => setName(branch.name)} aria-label={`Rename ${branch.name}`} title="Rename">
+            <Pencil size={15} aria-hidden />
+          </button>
+        </span>
+        <span className="meta">
+          {!branch.active ? 'Hidden from Sell; its sales stay in Reports' : own ? `Own price for ${own} of ${products.length} flavours` : 'Sells at the menu prices'}
+        </span>
+      </div>
+      <div className="settings-controls">
+        {branch.active && (
+          <button type="button" className="btn btn-quiet" aria-expanded={showPrices} onClick={() => setShowPrices(!showPrices)}>
+            Prices
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-quiet"
+          onClick={() => save({ active: !branch.active }, branch.active ? `${branch.name} hidden from Sell` : `${branch.name} is back on Sell`)}
+        >
+          {branch.active ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      {showPrices && branch.active && (
+        <ul className="branch-prices" aria-label={`Prices at ${branch.name}`}>
+          {products.map((p) => (
+            <BranchPriceRow key={p.id} branch={branch} product={p} onChange={onChange} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** One flavour's price at one branch. Empty means the menu price. */
+function BranchPriceRow({ branch, product, onChange }: { branch: Branch; product: Product; onChange: () => Promise<void> }) {
+  const toast = useToast();
+  const own = branch.prices[product.id];
+  const [price, setPrice] = useState(own !== undefined ? String(own) : '');
+  useEffect(() => setPrice(own !== undefined ? String(own) : ''), [own]);
+  const typed = toAmount(price);
+  const dirty = price.trim() === '' ? own !== undefined : typed !== own;
+
+  const save = async (value: number | null) => {
+    try {
+      await api.setBranchPrice(branch.id, product.id, value);
+      toast(value === null ? `${product.name} at ${branch.name} is back to ${inr(product.price)}` : `${product.name} at ${branch.name} is now ${inr(value)}`);
+      await onChange();
+    } catch (err) {
+      toast((err as Error).message, { tone: 'error' });
+    }
+  };
+
+  return (
+    <li>
+      <div className="settings-name">
+        <strong>{product.name}</strong>
+        <span className="meta">{own !== undefined ? `Menu price ${inr(product.price)}` : `Menu price, ${inr(product.price)}`}</span>
+      </div>
+      <form
+        className="settings-controls"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!dirty) return;
+          if (price.trim() === '') return void save(null);
+          if (typed <= 0) return toast('Enter a price above ₹0', { tone: 'error' });
+          void save(typed === product.price ? null : typed);
+        }}
+      >
+        <MoneyInput id={`price-${branch.id}-${product.id}`} value={price} onChange={setPrice} placeholder={String(product.price)} />
+        {dirty ? (
+          <button type="submit" className="btn btn-primary">
+            Save
+          </button>
+        ) : own !== undefined ? (
+          <button type="button" className="btn btn-quiet" onClick={() => save(null)}>
+            Use menu price
+          </button>
+        ) : null}
       </form>
     </li>
   );

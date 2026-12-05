@@ -93,8 +93,19 @@ export interface Takings {
   online: number;
 }
 
+export interface Branch {
+  id: string;
+  name: string;
+  active: boolean;
+  /** Flavour id → its price at this branch; a flavour not listed sells at its menu price */
+  prices: Record<string, number>;
+}
+
 export interface DayView {
   day: string;
+  /** The branch these figures are for */
+  branchId: string;
+  branchName: string;
   /** The stall stayed closed this day */
   off: boolean;
   serverTime: string;
@@ -154,6 +165,8 @@ export interface AllTime {
 
 export interface Report {
   from: string;
+  /** The branch the sales are for; null = every branch */
+  branchId?: string | null;
   to: string;
   totals: Takings & {
     spend: number;
@@ -214,6 +227,8 @@ export interface EntryLine {
 /** A whole day's sales typed in afterwards, on Past days. */
 export interface DayEntry {
   day: string;
+  branchId: string;
+  branchName: string;
   exists: boolean;
   off: boolean;
   opened: string | null;

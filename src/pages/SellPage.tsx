@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AlertTriangle, Banknote, CalendarDays, Check, Clock, Phone, Pause, Play, RefreshCw, Smartphone, X } from 'lucide-react';
 import { ApiError, api, hasPendingWrites, newClientId } from '../api';
+import { BranchSwitch } from '../components/BranchSwitch';
 import { SellTabs } from '../components/SellTabs';
 import { useToast } from '../components/Toast';
 import { Empty, LoadError, MoneyInput, Panel, Sheet, Spinner, Stepper, toAmount } from '../components/ui';
 import { clockTime, duration, inr, longDay, num, payLabel, plural, shortDay, stopwatch, todayLocal } from '../lib/format';
+import { useBranch } from '../lib/branch';
 import { useLoad } from '../lib/useLoad';
 import type { DayView, Order, Payment, Product } from '../types';
 
@@ -32,8 +34,14 @@ export function SellPage() {
   // null = follow today (or the day whose clock is still running)
   const [pickedDay, setPickedDay] = useState<string | null>(null);
 
-  const products = useLoad(() => api.products(), [], 'products');
-  const day = useLoad(() => (pickedDay ? api.day(pickedDay) : api.currentDay(todayLocal())), [pickedDay], `day:${pickedDay ?? `current:${todayLocal()}`}`);
+  // Everything on this screen is for the branch this device is selling at
+  const { currentId: branch } = useBranch();
+  const products = useLoad(() => api.products(branch), [branch], `products:${branch}`);
+  const day = useLoad(
+    () => (pickedDay ? api.day(pickedDay, branch) : api.currentDay(todayLocal(), branch)),
+    [pickedDay, branch],
+    `day:${branch}:${pickedDay ?? `current:${todayLocal()}`}`,
+  );
   const view = day.data;
 
   // Every arrival on this screen loads fresh figures: opening it (useLoad does that),
@@ -75,7 +83,17 @@ export function SellPage() {
     };
   }, []);
 
-  const setView = day.setData;
+  // An answer for another branch (an order that finished saving after switching) must not
+  // replace this branch's figures; the other branch loads fresh when it is picked again
+  const branchNow = useRef(branch);
+  branchNow.current = branch;
+  const setData = day.setData;
+  const setView = useCallback(
+    (v: DayView) => {
+      if (!branchNow.current || v.branchId === branchNow.current) setData(v);
+    },
+    [setData],
+  );
 
   if (day.error && !view) return <LoadError message={day.error} onRetry={day.reload} />;
   if (products.error && !products.data) return <LoadError message={products.error} onRetry={products.reload} />;
@@ -134,6 +152,8 @@ export function SellPage() {
 
       <SellTabs />
 
+      <BranchSwitch label="Selling at" />
+
       {day.error && (
         <p className="notice" role="alert">
           Could not refresh: {day.error} Showing what was loaded last.{' '}
@@ -163,7 +183,7 @@ export function SellPage() {
         <div className="sell-main">
           <ShiftClock view={view} isPast={view.day < today} onChange={setView} />
           <HeldPanel view={view} onChange={setView} onRefresh={day.reload} />
-          <OrderForm day={view.day} products={activeProducts} stock={view.byProduct} onSaved={setView} onRefresh={day.reload} toast={toast} />
+          <OrderForm key={view.branchId} day={view.day} branch={view.branchId} products={activeProducts} stock={view.byProduct} onSaved={setView} onRefresh={day.reload} toast={toast} />
         </div>
         <div className="sell-side">
           <TakingsPanel view={view} />
@@ -182,7 +202,7 @@ function DayOffNotice({ view, isToday, onChange }: { view: DayView; isToday: boo
   const undo = async () => {
     setBusy(true);
     try {
-      onChange(await api.setDayOff(view.day, false));
+      onChange(await api.setDayOff(view.day, view.branchId, false));
       toast(`${shortDay(view.day)} is no longer a day off`);
     } catch (err) {
       toast((err as Error).message, { tone: 'error' });
@@ -239,7 +259,7 @@ function ShiftClock({ view, isPast, onChange }: { view: DayView; isPast: boolean
   const toggle = async () => {
     setBusy(true);
     try {
-      onChange(view.running ? await api.stopSession(view.day) : await api.startSession(view.day));
+      onChange(view.running ? await api.stopSession(view.day, view.branchId) : await api.startSession(view.day, view.branchId));
       toast(view.running ? 'Session stopped' : `Session ${view.sessions.length + 1} started`);
     } catch (err) {
       toast((err as Error).message, { tone: 'error' });
@@ -257,7 +277,7 @@ function ShiftClock({ view, isPast, onChange }: { view: DayView; isPast: boolean
   const markOff = async () => {
     setBusy(true);
     try {
-      onChange(await api.setDayOff(view.day, true));
+      onChange(await api.setDayOff(view.day, view.branchId, true));
       toast(`${isPast ? shortDay(view.day) : 'Today'} marked as a day off`);
     } catch (err) {
       toast((err as Error).message, { tone: 'error' });
@@ -387,6 +407,7 @@ function StockAlerts({ view }: { view: DayView }) {
 
 function OrderForm({
   day,
+  branch,
   products,
   stock,
   onSaved,
@@ -394,6 +415,7 @@ function OrderForm({
   toast,
 }: {
   day: string;
+  branch: string;
   products: Product[];
   stock: DayView['byProduct'];
   onSaved: (v: DayView) => void;
@@ -458,7 +480,7 @@ function OrderForm({
     reset();
     toast(`Saving ${label}…`);
     try {
-      const res = await api.addOrder({ day, items, discount: discountAmount, payment: draft.payment, customer, clientId }, () =>
+      const res = await api.addOrder({ day, branch, items, discount: discountAmount, payment: draft.payment, customer, clientId }, () =>
         toast(`Still saving ${label}… the connection is slow`),
       );
       // Answers can come back out of order; an older one must not hide a newer order
@@ -881,7 +903,7 @@ function PreparedSheet({
   const save = useCallback(async () => {
     setSaving(true);
     try {
-      onSaved(await api.setPrepared(view.day, Object.entries(qty).map(([productId, n]) => ({ productId, qty: n }))));
+      onSaved(await api.setPrepared(view.day, view.branchId, Object.entries(qty).map(([productId, n]) => ({ productId, qty: n }))));
       onClose();
     } catch (err) {
       toast((err as Error).message, { tone: 'error' });

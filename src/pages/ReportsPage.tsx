@@ -3,6 +3,8 @@ import { api } from '../api';
 import { BarList, DailyBars, RunningTotals } from '../components/charts';
 import { Empty, LoadError, Panel, Spinner } from '../components/ui';
 import { addDays, dayMonth, duration, inr, monthName, monthRange, num, plural, shiftMonth, shortDay, todayLocal } from '../lib/format';
+import { BranchPicker } from '../components/BranchSwitch';
+import { useBranch } from '../lib/branch';
 import { useLoad } from '../lib/useLoad';
 import type { PaymentFlow, Report } from '../types';
 
@@ -44,7 +46,10 @@ export function ReportsPage() {
   const [preset, setPreset] = useState<Preset>('week');
   const [custom, setCustom] = useState({ from: addDays(todayLocal(), -29), to: todayLocal() });
   const range = rangeFor(preset, custom);
-  const report = useLoad(() => api.report(range.from, range.to), [range.from, range.to], `report:${range.from}:${range.to}`);
+  // '' = every branch together. Its own choice, apart from the branch this device sells at
+  const { branches } = useBranch();
+  const [branch, setBranch] = useState('');
+  const report = useLoad(() => api.report(range.from, range.to, branch), [range.from, range.to, branch], `report:${range.from}:${range.to}:${branch}`);
   const r = report.data;
 
   return (
@@ -66,6 +71,9 @@ export function ReportsPage() {
             </button>
           ))}
         </div>
+        {branches.length > 1 && (
+          <BranchPicker label="Branch" options={[{ id: '', name: 'All branches' }, ...branches]} value={branch} onChange={setBranch} />
+        )}
         {preset === 'custom' && (
           <div className="custom-range">
             <input
@@ -219,12 +227,14 @@ function TillNow() {
 
 function ReportBody({ r, loading }: { r: Report; loading: boolean }) {
   const t = r.totals;
-  const activeDays = r.days.filter((d) => d.orderCount > 0 || d.spend > 0 || d.workedMs > 0);
+  // One branch picked: sales only. Purchases are shared by every branch, so they are not split
+  const oneBranch = Boolean(r.branchId);
+  const activeDays = r.days.filter((d) => d.orderCount > 0 || (!oneBranch && d.spend > 0) || d.workedMs > 0);
   const multiDay = r.days.length > 1;
   const cashShare = t.net > 0 ? Math.round((t.cash / t.net) * 100) : 0;
 
   let finding = 'No sales or purchases in these dates yet.';
-  if (t.orderCount > 0 || t.spend > 0) {
+  if (t.orderCount > 0 || (!oneBranch && t.spend > 0)) {
     finding = `${plural(t.units, 'tiramisu', 'tiramisu')} sold`;
     if (t.stallDays > 1) finding += ` over ${t.stallDays} stall days`;
     if (t.workedMs > 0) finding += ` in ${duration(t.workedMs)} at the stall`;
@@ -235,6 +245,7 @@ function ReportBody({ r, loading }: { r: Report; loading: boolean }) {
   return (
     <div className={`report ${loading ? 'is-loading' : ''}`}>
       <p className="finding">{finding}</p>
+      {oneBranch && <p className="meta">Purchases are shared by every branch, so they show under All branches.</p>}
 
 
       <div className="report-grid">
@@ -254,7 +265,7 @@ function ReportBody({ r, loading }: { r: Report; loading: boolean }) {
           </Panel>
         )}
 
-        <BuySellPanel r={r} />
+        {!oneBranch && <BuySellPanel r={r} />}
 
         <Panel title="Flavours" id="flavours">
           {t.units === 0 ? (
@@ -297,15 +308,17 @@ function ReportBody({ r, loading }: { r: Report; loading: boolean }) {
           )}
         </Panel>
 
-        <Panel title="Purchases by item" id="spend" className="tablet-wide" aside={t.spend > 0 ? <span className="meta">{inr(t.spend)} in all</span> : null}>
-          {r.spendByItem.length === 0 ? (
-            <Empty>No purchases in these dates.</Empty>
-          ) : (
-            <BarList rows={r.spendByItem.map((s) => ({ label: s.item, value: s.amount }))} format={inr} />
-          )}
-        </Panel>
+        {!oneBranch && (
+          <Panel title="Purchases by item" id="spend" className="tablet-wide" aside={t.spend > 0 ? <span className="meta">{inr(t.spend)} in all</span> : null}>
+            {r.spendByItem.length === 0 ? (
+              <Empty>No purchases in these dates.</Empty>
+            ) : (
+              <BarList rows={r.spendByItem.map((s) => ({ label: s.item, value: s.amount }))} format={inr} />
+            )}
+          </Panel>
+        )}
 
-        {r.byPayment && <PaymentFlowPanel flows={r.byPayment} />}
+        {!oneBranch && r.byPayment && <PaymentFlowPanel flows={r.byPayment} />}
 
         <Panel title="Day by day" id="days" className="span-3">
           {activeDays.length === 0 ? (
@@ -489,6 +502,8 @@ function FlowCard({ label, swatch, f }: { label: string; swatch: string; f: Paym
 }
 
 function DayTable({ r, days }: { r: Report; days: Report['days'] }) {
+  // Spending is for every branch together, so it is left out when one branch is picked
+  const money = !r.branchId;
   return (
     <div className="table-wrap">
       <table className="table">
@@ -518,12 +533,16 @@ function DayTable({ r, days }: { r: Report; days: Report['days'] }) {
             <th scope="col" className="num">
               Takings
             </th>
-            <th scope="col" className="num">
-              Spent
-            </th>
-            <th scope="col" className="num">
-              Used
-            </th>
+            {money && (
+              <>
+                <th scope="col" className="num">
+                  Spent
+                </th>
+                <th scope="col" className="num">
+                  Used
+                </th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -543,8 +562,12 @@ function DayTable({ r, days }: { r: Report; days: Report['days'] }) {
                 <td className="num">{inr(d.online)}</td>
                 <td className="num">{d.discount ? `−${inr(d.discount)}` : inr(0)}</td>
                 <td className="num strong">{inr(d.net)}</td>
-                <td className="num">{inr(d.spend)}</td>
-                <td className="num">{d.usedCost ? inr(d.usedCost) : <span className="dash">–</span>}</td>
+                {money && (
+                  <>
+                    <td className="num">{inr(d.spend)}</td>
+                    <td className="num">{d.usedCost ? inr(d.usedCost) : <span className="dash">–</span>}</td>
+                  </>
+                )}
               </tr>
             );
           })}
@@ -566,8 +589,8 @@ function DayTable({ r, days }: { r: Report; days: Report['days'] }) {
               </span>
               <span className="num">
                 Cash {inr(d.cash)} · Online {inr(d.online)}
-                {d.spend ? ` · Spent ${inr(d.spend)}` : ''}
-                {d.usedCost ? ` · Used ${inr(d.usedCost)}` : ''}
+                {money && d.spend ? ` · Spent ${inr(d.spend)}` : ''}
+                {money && d.usedCost ? ` · Used ${inr(d.usedCost)}` : ''}
               </span>
             </div>
           </li>
