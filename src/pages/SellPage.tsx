@@ -943,6 +943,15 @@ function OrdersPanel({
   refreshing: boolean;
 }) {
   const [selected, setSelected] = useState<Order | null>(null);
+  // Show every order, or only the cash ones, or only the online ones
+  const [show, setShow] = useState<'all' | Payment>('all');
+  const shown = show === 'all' ? view.orders : view.orders.filter((o) => o.payment === show);
+  const count = (p: Payment) => view.orders.filter((o) => o.payment === p).length;
+  const filters: { id: 'all' | Payment; label: string }[] = [
+    { id: 'all', label: `All (${view.orders.length})` },
+    { id: 'cash', label: `Cash (${count('cash')})` },
+    { id: 'online', label: `Online (${count('online')})` },
+  ];
   return (
     <Panel
       title="Orders"
@@ -957,22 +966,38 @@ function OrdersPanel({
       {view.orders.length === 0 ? (
         <Empty>No orders yet. Orders you submit show up here.</Empty>
       ) : (
-        <ul className="order-list">
-          {view.orders.map((o) => (
-            <li key={o.id}>
-              <button type="button" className="order-row" onClick={() => setSelected(o)}>
-                <span className="order-time">{o.source === 'summary' ? 'Day total' : clockTime(o.createdAt)}</span>
-                <span className="order-items">
-                  {o.customer && <strong className="order-customer">{o.customer.name} · </strong>}
-                  {itemsLabel(o)}
-                  {o.discount > 0 && <span className="order-discount-note"> · −{inr(o.discount)}</span>}
-                </span>
-                <span className={`pill pill-${o.payment ?? 'hold'}`}>{payLabel(o.payment)}</span>
-                <span className="order-amount">{inr(o.total)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="order-filter">
+            <div className="segmented" role="tablist" aria-label="Show orders paid by">
+              {filters.map((f) => (
+                <button key={f.id} type="button" role="tab" aria-selected={show === f.id} className={show === f.id ? 'is-on' : ''} onClick={() => setShow(f.id)}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            {show !== 'all' && <span className="order-filter-total">{inr(shown.reduce((sum, o) => sum + o.total, 0))}</span>}
+          </div>
+          {shown.length === 0 ? (
+            <Empty>No {show} orders yet.</Empty>
+          ) : (
+            <ul className="order-list">
+              {shown.map((o) => (
+                <li key={o.id}>
+                  <button type="button" className="order-row" onClick={() => setSelected(o)}>
+                    <span className="order-time">{o.source === 'summary' ? 'Day total' : clockTime(o.createdAt)}</span>
+                    <span className="order-items">
+                      {o.customer && <strong className="order-customer">{o.customer.name} · </strong>}
+                      {itemsLabel(o)}
+                      {o.discount > 0 && <span className="order-discount-note"> · −{inr(o.discount)}</span>}
+                    </span>
+                    <span className={`pill pill-${o.payment ?? 'hold'}`}>{payLabel(o.payment)}</span>
+                    <span className="order-amount">{inr(o.total)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
       <OrderSheet order={selected} view={view} onClose={() => setSelected(null)} onChange={onChange} onRefresh={onRefresh} />
     </Panel>

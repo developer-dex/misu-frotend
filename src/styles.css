@@ -3148,3 +3148,18 @@ button.page-refresh {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* All / Cash / Online above the day's orders, with the total of what is shown */
+.order-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.order-filter-total {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
