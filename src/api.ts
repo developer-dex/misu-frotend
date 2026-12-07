@@ -256,5 +256,5 @@ export const api = {
   /** Without a branch: every branch together */
   report: (from: string, to: string, branch = '') => request<Report>('GET', `/reports${qs({ from, to, branch })}`),
   /** Everything so far, or one month ("2026-11") */
-  allTime: (month = '') => request<AllTime>('GET', `/reports/all-time${qs({ month })}`),
+  allTime: (month = '', branch = '') => request<AllTime>('GET', `/reports/all-time${qs({ month, branch })}`),
 };

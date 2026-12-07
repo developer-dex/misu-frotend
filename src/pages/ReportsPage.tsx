@@ -136,13 +136,17 @@ function monthsSince(first: string | null): { year: string; months: string[] }[]
 function TillNow() {
   // '' = till now
   const [month, setMonth] = useState('');
-  const all = useLoad(() => api.allTime(month), [month], month ? `all-time:${month}` : 'all-time');
+  // '' = every branch. Purchases are shared, so one branch shows its sales only
+  const { branches } = useBranch();
+  const [branch, setBranch] = useState('');
+  const all = useLoad(() => api.allTime(month, branch), [month, branch], `all-time:${month}:${branch}`);
   const a = all.data;
-  // When the business started, from the till-now figures; it sets which months can be picked
+  const oneBranch = Boolean(a?.branchId);
+  // When the business started, from the till-now figures of every branch; it sets which months can be picked
   const [start, setStart] = useState<string | null>(null);
-  if (a && !a.month && a.since !== start) setStart(a.since);
+  if (a && !a.month && !a.branchId && a.since !== start) setStart(a.since);
 
-  const picker = (
+  const monthPicker = (
     <select className="input till-now-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Show figures for">
       <option value="">Till now{start ? ` (since ${sinceLabel(start)})` : ''}</option>
       {monthsSince(start).map((g) => (
@@ -156,6 +160,12 @@ function TillNow() {
       ))}
     </select>
   );
+  const picker = (
+    <div className="till-now-filters">
+      {branches.length > 1 && <BranchPicker label="Branch" options={[{ id: '', name: 'All branches' }, ...branches]} value={branch} onChange={setBranch} />}
+      {monthPicker}
+    </div>
+  );
 
   return (
     <Panel title={month ? monthName(month) : 'Till now'} id="till-now" className="till-now" aside={picker}>
@@ -163,8 +173,8 @@ function TillNow() {
         <LoadError message={all.error} onRetry={all.reload} />
       ) : !a ? (
         <Spinner />
-      ) : month && a.orderCount === 0 && a.spent === 0 ? (
-        <Empty>No sales or purchases in {monthName(month)}.</Empty>
+      ) : month && a.orderCount === 0 && (oneBranch || a.spent === 0) ? (
+        <Empty>{oneBranch ? `No sales at this branch in ${monthName(month)}.` : `No sales or purchases in ${monthName(month)}.`}</Empty>
       ) : (
         <dl className={`till-now-sum ${all.loading ? 'is-loading' : ''}`}>
           <div>
@@ -203,24 +213,30 @@ function TillNow() {
               <dd>{inr(a.discount)}</dd>
             </div>
           )}
-          <div>
-            <dt>Spent on purchases</dt>
-            <dd>−{inr(a.spent)}</dd>
-          </div>
-          <div className="till-now-profit">
-            <dt>
-              {a.profit < 0 ? 'Loss' : 'Profit'}
-              {/* Share of the takings that is left after purchases (the margin) */}
-              {a.sold > 0 && (
-                <span className="till-now-pct">
-                  <strong>{((Math.abs(a.profit) / a.sold) * 100).toFixed(1)}%</strong> of what you sold
-                </span>
-              )}
-            </dt>
-            <dd className={a.profit < 0 ? 'is-bad' : a.profit > 0 ? 'is-good' : ''}>{a.profit < 0 ? `−${inr(-a.profit)}` : inr(a.profit)}</dd>
-          </div>
+          {/* Purchases are shared by every branch, so spend and profit only make sense for all of them */}
+          {!oneBranch && (
+            <>
+              <div>
+                <dt>Spent on purchases</dt>
+                <dd>−{inr(a.spent)}</dd>
+              </div>
+              <div className="till-now-profit">
+                <dt>
+                  {a.profit < 0 ? 'Loss' : 'Profit'}
+                  {/* Share of the takings that is left after purchases (the margin) */}
+                  {a.sold > 0 && (
+                    <span className="till-now-pct">
+                      <strong>{((Math.abs(a.profit) / a.sold) * 100).toFixed(1)}%</strong> of what you sold
+                    </span>
+                  )}
+                </dt>
+                <dd className={a.profit < 0 ? 'is-bad' : a.profit > 0 ? 'is-good' : ''}>{a.profit < 0 ? `−${inr(-a.profit)}` : inr(a.profit)}</dd>
+              </div>
+            </>
+          )}
         </dl>
       )}
+      {a && oneBranch && <p className="meta">Purchases are shared by every branch, so spend and profit show under All branches.</p>}
     </Panel>
   );
 }

@@ -150,6 +150,8 @@ export interface ReportDay extends Takings {
 export interface AllTime {
   /** The month these figures are for ("2026-11"); null = everything so far */
   month?: string | null;
+  /** The branch these sales are for; null = every branch (and then spend and profit are included) */
+  branchId?: string | null;
   since: string | null;
   sold: number;
   cash?: number;

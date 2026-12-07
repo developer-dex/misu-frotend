@@ -3139,3 +3139,12 @@ button.page-refresh {
   padding: 4px 0 4px 12px;
   border-bottom: 0;
 }
+
+/* Branch and month side by side above the Till now figures */
+.till-now-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
