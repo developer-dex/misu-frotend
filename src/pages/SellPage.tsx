@@ -666,7 +666,7 @@ function OrderForm({
 const NOTES = [100, 200, 500, 2000];
 
 /** How much change to hand back for the cash the customer gave. Only shown, never saved. */
-function CashChange({ total, received, onChange }: { total: number; received: string; onChange: (v: string) => void }) {
+export function CashChange({ total, received, onChange }: { total: number; received: string; onChange: (v: string) => void }) {
   const given = toAmount(received);
   const diff = Math.round((given - total) * 100) / 100;
   const notes = NOTES.filter((n) => n >= total);

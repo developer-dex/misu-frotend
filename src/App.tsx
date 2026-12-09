@@ -6,6 +6,9 @@ import { ToastProvider } from './components/Toast';
 import { LoadError, Spinner } from './components/ui';
 import { LoginPage } from './pages/LoginPage';
 import { PastDaysPage } from './pages/PastDaysPage';
+import { PreorderLinkPage } from './pages/PreorderLinkPage';
+import { PreordersPage } from './pages/PreordersPage';
+import { PublicOrderPage } from './pages/PublicOrderPage';
 import { PurchasesPage } from './pages/PurchasesPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SellPage } from './pages/SellPage';
@@ -17,6 +20,13 @@ import { UsagePage } from './pages/UsagePage';
 type AuthState = { status: 'checking' } | { status: 'logged-out' } | { status: 'logged-in'; username: string } | { status: 'error'; message: string };
 
 export function App() {
+  // A pre-order link (/order/<slug>) is for customers: no login, none of the stall screens
+  const preorder = /^\/order\/([a-z0-9-]{3,60})\/?$/i.exec(window.location.pathname);
+  if (preorder) return <PublicOrderPage slug={preorder[1]} />;
+  return <StaffApp />;
+}
+
+function StaffApp() {
   const [auth, setAuth] = useState<AuthState>({ status: 'checking' });
 
   const check = useCallback(async () => {
@@ -78,6 +88,8 @@ export function App() {
             <Route path="purchases" element={<PurchasesPage />} />
             <Route path="stock" element={<StockPage />} />
             <Route path="reports" element={<ReportsPage />} />
+            <Route path="events" element={<PreordersPage />} />
+            <Route path="events/:id" element={<PreorderLinkPage />} />
             <Route path="settings" element={<SettingsPage username={auth.username} onLogout={logout} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

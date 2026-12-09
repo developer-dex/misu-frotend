@@ -271,3 +271,88 @@ export interface PaymentFlow {
   spent: number;
   purchases: number;
 }
+
+/** A shareable page where people at one place book tiramisu ahead (/order/<slug>). */
+export type EventKind = 'preorder' | 'stall';
+
+export interface PreorderLinkInput {
+  /** 'preorder': people book ahead on a shared page; 'stall': a stall held there, selling from stock taken along */
+  kind: EventKind;
+  place: string;
+  /** Stall events: flavour id → how many are taken along */
+  stock: Record<string, number>;
+  branchId: string;
+  productIds: string[];
+  /** Flavour id → this page's own price; a flavour left out costs its branch price */
+  prices: Record<string, number>;
+  message: string;
+  pickup: string;
+  /** ISO time orders stop; null = until switched off */
+  closesAt: string | null;
+  /** Most tiramisu booked through the page; null = no limit */
+  maxUnits: number | null;
+  maxPerOrder: number;
+  active: boolean;
+}
+
+export interface PreorderLink extends PreorderLinkInput {
+  id: string;
+  slug: string;
+  /** Taking orders right now */
+  open: boolean;
+  createdAt: string;
+  pending: { orders: number; units: number; total: number };
+  /** Money taken for this page, after discounts */
+  collected: { orders: number; units: number; paid: number; discount: number; cash: number; online: number };
+  cancelled: { orders: number };
+  /** The flavours on sale, at this event's prices */
+  flavours: { id: string; name: string; price: number }[];
+  /** Stall events only: flavour id → how many were sold */
+  sold?: Record<string, number>;
+  sales?: { orders: number; units: number; total: number; discount: number; cash: number; online: number };
+}
+
+/** A sale at a stall event */
+export interface EventSale {
+  id: string;
+  items: { productId: string; name: string; unitPrice: number; qty: number }[];
+  subtotal: number;
+  discount: number;
+  total: number;
+  payment: Payment;
+  createdAt: string;
+}
+
+export type PreorderStatus = 'pending' | 'collected' | 'cancelled';
+
+export interface Preorder {
+  id: string;
+  linkId: string;
+  place?: string;
+  code: string;
+  name: string;
+  phone: string;
+  note: string;
+  items: { productId: string; name: string; unitPrice: number; qty: number }[];
+  total: number;
+  status: PreorderStatus;
+  /** Set once collected */
+  discount: number;
+  paid: number;
+  payment: Payment | null;
+  collectedAt: string | null;
+  createdAt: string;
+}
+
+export interface PublicPreorderPage {
+  place: string;
+  message: string;
+  pickup: string;
+  closesAt: string | null;
+  maxPerOrder: number;
+  /** Tiramisu still free to book; null = no limit */
+  left: number | null;
+  /** Why it is not taking orders: switched off, past closing time, all booked */
+  closed: 'off' | 'time' | 'full' | null;
+  flavours: { id: string; name: string; price: number }[];
+}

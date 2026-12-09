@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, LogOut, Settings, ShoppingBasket, Store, Timer } from 'lucide-react';
+import { BarChart3, LogOut, Settings, ShoppingBasket, Store, Ticket, Timer } from 'lucide-react';
 import { BranchProvider, useBranch } from '../lib/branch';
 import { longDay, todayLocal } from '../lib/format';
 import { Spinner } from './ui';
@@ -11,6 +11,8 @@ const NAV = [
   { to: '/usage', label: 'Ingredients', icon: ShoppingBasket, also: ['/purchases', '/stock'] },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: Settings },
+  // Events (pre-orders), kept apart from the stall: share links, bookings and their own takings
+  { to: '/events', label: 'Events', icon: Ticket },
 ];
 
 function Brand() {

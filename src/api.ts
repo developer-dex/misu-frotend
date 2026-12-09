@@ -1,4 +1,4 @@
-import type { AllTime, Branch, DayEntry, DayEntryInput, DayView, Ingredient, Order, Payment, Product, Purchase, Report, SessionLog, StallSession, StockItem, UsageEntry } from './types';
+import type { AllTime, Branch, EventSale, Preorder, PreorderLink, PreorderLinkInput, PublicPreorderPage, DayEntry, DayEntryInput, DayView, Ingredient, Order, Payment, Product, Purchase, Report, SessionLog, StallSession, StockItem, UsageEntry } from './types';
 import { clearLoadCache } from './lib/useLoad';
 
 const TOKEN_KEY = 'misu.token';
@@ -257,4 +257,28 @@ export const api = {
   report: (from: string, to: string, branch = '') => request<Report>('GET', `/reports${qs({ from, to, branch })}`),
   /** Everything so far, or one month ("2026-11") */
   allTime: (month = '', branch = '') => request<AllTime>('GET', `/reports/all-time${qs({ month, branch })}`),
+
+  preorderLinks: () => request<PreorderLink[]>('GET', '/preorders/links'),
+  addPreorderLink: (body: PreorderLinkInput) => request<PreorderLink>('POST', '/preorders/links', body),
+  updatePreorderLink: (id: string, body: Partial<PreorderLinkInput>) => request<PreorderLink>('PATCH', `/preorders/links/${id}`, body),
+  deletePreorderLink: (id: string) => request<void>('DELETE', `/preorders/links/${id}`),
+  preorders: (linkId: string) => request<Preorder[]>('GET', `/preorders/links/${linkId}/orders`),
+  /** The booking a customer's code belongs to */
+  findPreorder: (code: string) => request<Preorder>('GET', `/preorders/code/${encodeURIComponent(code)}`),
+  preorderLink: (id: string) => request<PreorderLink>('GET', `/preorders/links/${id}`),
+  /** Cancel, bring back, or undo a collection (back to waiting) */
+  setPreorderStatus: (id: string, status: 'pending' | 'cancelled') => request<Preorder>('PATCH', `/preorders/orders/${id}`, { status }),
+  collectPreorder: (id: string, body: { discount: number; payment: Payment }) => request<Preorder>('POST', `/preorders/orders/${id}/collect`, body),
+  // Stall events
+  eventSales: (id: string) => request<EventSale[]>('GET', `/preorders/links/${id}/sales`),
+  addEventSale: (id: string, body: { items: { productId: string; qty: number }[]; discount: number; payment: Payment; clientId: string }) =>
+    request<PreorderLink>('POST', `/preorders/links/${id}/sales`, body, { retry: true }),
+  deleteEventSale: (saleId: string) => request<PreorderLink | null>('DELETE', `/preorders/sales/${saleId}`),
+
+  // The page anyone with the link opens: no login
+  publicPreorder: (slug: string) => request<PublicPreorderPage>('GET', `/public/preorder/${encodeURIComponent(slug)}`),
+  placePreorder: (
+    slug: string,
+    body: { name: string; phone: string; note: string; items: { productId: string; qty: number }[]; clientId: string; website: string },
+  ) => request<Preorder>('POST', `/public/preorder/${encodeURIComponent(slug)}`, body, { retry: true }),
 };
